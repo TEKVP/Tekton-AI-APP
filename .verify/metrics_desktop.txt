@@ -1,0 +1,6 @@
+### Result
+{"title":"Tekton Elevators — Lead Management & Google Sheets Hub","h1":"Elevator Lead Collection & Live Status Hub","overflowX":false,"scrollW":1440,"innerW":1440}
+### Ran Playwright code
+```js
+await (async (page) => { return await page.evaluate(() => ({ title: document.title, h1: document.querySelector("h1")?.textContent?.trim(), overflowX: document.documentElement.scrollWidth > window.innerWidth, scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth })); })(page);
+```

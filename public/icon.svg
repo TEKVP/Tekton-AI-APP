@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tekton Elevators">
+  <rect width="64" height="64" rx="14" fill="#082447" />
+  <rect x="12" y="12" width="40" height="40" rx="8" fill="none" stroke="#FFFFFF" stroke-width="3.5" />
+  <path d="M21 44V20H43V44" fill="none" stroke="#C88A36" stroke-width="3" />
+  <line x1="32" y1="20" x2="32" y2="44" stroke="#C88A36" stroke-width="2.5" />
+  <path d="M26.5 29V36M24 33.5L26.5 36L29 33.5" fill="none" stroke="#C88A36" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M37.5 36V29M35 31.5L37.5 29L40 31.5" fill="none" stroke="#C88A36" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -1,0 +1,6 @@
+{
+  "name": "Quotely CRM",
+  "description": "Free-forever workspace for lead creation, quotation preparation with PDF export, lead status tracking, and sales pipeline visualization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

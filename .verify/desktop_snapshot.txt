@@ -1,0 +1,36 @@
+### Page
+- Page URL: http://localhost:3000/
+- Page Title: Tekton Elevators — Lead Management & Google Sheets Hub
+### Snapshot
+```yaml
+- generic [ref=e20]:
+  - banner [ref=e21]:
+    - generic [ref=e28]:
+      - generic [ref=e29]: TEKTON
+      - generic [ref=e30]: ELEVATORS · INDIA
+    - link "tektonelevators.com" [ref=e31] [cursor=pointer]:
+      - /url: https://www.tektonelevators.com
+  - main [ref=e32]:
+    - generic [ref=e33]:
+      - generic [ref=e34]:
+        - heading "Elevator Lead Collection & Live Status Hub" [level=1] [ref=e35]
+        - paragraph [ref=e36]: Capture, view, and update Tekton Elevators inquiries from Walk-in, Incoming Call, Instagram, Google Website, Designer Page, and AI Chatbot — synced directly to your Google Sheet in INR (₹) with a complete update log on every change.
+        - generic [ref=e37]:
+          - generic [ref=e38]:
+            - paragraph [ref=e39]: 6 Lead Channels
+            - paragraph [ref=e40]: Walk-in, Call, Instagram, Website, Designer Page & AI Chatbot
+          - generic [ref=e41]:
+            - paragraph [ref=e42]: Live Google Sheet
+            - paragraph [ref=e43]: Every new lead, edit, and status update recorded automatically
+          - generic [ref=e44]:
+            - paragraph [ref=e45]: Instant Alerts
+            - paragraph [ref=e46]: In-app & browser notifications plus WhatsApp follow-up links
+      - generic [ref=e48]:
+        - heading "Connect Google Sheets" [level=2] [ref=e49]
+        - paragraph [ref=e50]: Sign in with your Google account to create or link the Tekton Elevators lead spreadsheet. Your data stays directly inside your Google Drive.
+        - button "Sign in with Google" [ref=e52] [cursor=pointer]
+        - paragraph [ref=e61]: Accesses Google Sheets only, with your permission, to store leads and update history.
+  - contentinfo [ref=e62]:
+    - generic [ref=e63]: Tekton Elevators · Precision Vertical Mobility
+    - generic [ref=e64]: +91 89254 48131 · info@tektonelevators.com
+```

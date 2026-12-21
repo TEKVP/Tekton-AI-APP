@@ -1,0 +1,6 @@
+### Result
+{"overflowX":false,"scrollW":390,"innerW":390}
+### Ran Playwright code
+```js
+await (async (page) => { return await page.evaluate(() => ({ overflowX: document.documentElement.scrollWidth > window.innerWidth, scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth })); })(page);
+```
