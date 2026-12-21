@@ -25,7 +25,7 @@ All APK conversion files are included in this project so you never need paid clo
 
 ## Method 2: One-Click Local Build on Your PC (Free)
 
-Install **Node.js 20+**, **Java 17**, and **Android Studio** (free).
+Install **Node.js 22+**, **Java 21**, and **Android Studio** (free).
 
 - **Windows:** Double-click **`build-apk.bat`** (or run `build-apk.bat` in Command Prompt).
 - **Mac / Linux:** Run:

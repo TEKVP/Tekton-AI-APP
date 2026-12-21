@@ -13,16 +13,16 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -35,7 +35,7 @@ jobs:
 
       - name: Install Capacitor & generate Android project
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           npx cap add android
           npx cap sync android
 
@@ -49,6 +49,10 @@ jobs:
               cp -f public/pwa-maskable-512x512.png "$target/ic_launcher_foreground.png"
             fi
           done
+          bg_file="android/app/src/main/res/values/ic_launcher_background.xml"
+          if [ -f "$bg_file" ]; then
+            sed -i 's/#FFFFFF/#082447/gI' "$bg_file"
+          fi
 
       - name: Build Debug APK with Gradle
         working-directory: android

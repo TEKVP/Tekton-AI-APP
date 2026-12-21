@@ -14,7 +14,7 @@ if errorlevel 1 (
 
 where java >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR] Java 17 is not installed. Install Temurin 17 or Android Studio first.
+  echo [ERROR] Java 21 is not installed. Install Temurin 21 or Android Studio first.
   pause
   exit /b 1
 )
@@ -28,7 +28,7 @@ call npm run build
 if errorlevel 1 goto :fail
 
 echo [3/5] Installing Capacitor Android tooling...
-call npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+call npm install --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
 if errorlevel 1 goto :fail
 
 if not exist android (

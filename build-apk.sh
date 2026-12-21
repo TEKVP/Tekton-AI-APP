@@ -15,7 +15,7 @@ echo "[2/5] Building production web app into dist/ ..."
 npm run build
 
 echo "[3/5] Installing Capacitor Android tooling..."
-npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+npm install --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
 
 if [ ! -d "android" ]; then
   echo "[4/5] Creating Android project..."
@@ -35,6 +35,10 @@ for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
     cp -f public/pwa-maskable-512x512.png "$target/ic_launcher_foreground.png"
   fi
 done
+bg_file="android/app/src/main/res/values/ic_launcher_background.xml"
+if [ -f "$bg_file" ]; then
+  sed -i.bak 's/#FFFFFF/#082447/gI' "$bg_file" && rm -f "$bg_file.bak"
+fi
 
 echo "[5/5] Compiling Debug APK with Gradle..."
 (cd android && chmod +x gradlew && ./gradlew assembleDebug)
