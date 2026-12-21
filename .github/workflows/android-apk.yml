@@ -36,12 +36,27 @@ jobs:
           test -f dist/index.html
 
       - name: Install Capacitor & generate Android project
-     run: |
-       npm install --no-save --legacy-peer-deps @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
-       ls -la capacitor.config.*
-       node -e "const c = require('./capacitor.config.json'); if (!c.appId) throw new Error('Missing appId');"
-       npx cap add android
-       npx cap sync android
+        run: |
+          pwd
+          rm -f capacitor.config.ts capacitor.config.mts capacitor.config.cts capacitor.config.js capacitor.config.mjs capacitor.config.cjs
+          node -e '
+            const fs = require("fs");
+            const cfg = {
+              appId: "com.tektonelevators.crm",
+              appName: "Tekton Leads",
+              webDir: "dist",
+              server: { androidScheme: "https" },
+              android: { backgroundColor: "#081B36", allowMixedContent: false },
+              plugins: { SplashScreen: { backgroundColor: "#081B36", showSpinner: false } }
+            };
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
+          '
+          cat capacitor.config.json
+          npm install --no-save --legacy-peer-deps @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
 
      - name: Apply Tekton Elevators launcher icons
         run: |
