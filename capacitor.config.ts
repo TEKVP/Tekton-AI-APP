@@ -1,17 +1,22 @@
-// Capacitor configuration for building a free standalone Android APK locally
-// or via GitHub Actions (.github/workflows/android-apk.yml).
-// See APK_BUILD_GUIDE.md for step-by-step instructions.
+// Capacitor configuration for converting Tekton Elevators Lead Hub into an Android APK.
+// Compatible with Capacitor 6+.
 
 const config = {
   appId: 'com.tektonelevators.leadhub',
   appName: 'Tekton Leads',
   webDir: 'dist',
-  bundledWebRuntime: false,
   server: {
     androidScheme: 'https',
   },
   android: {
     backgroundColor: '#082447',
+    allowMixedContent: false,
+  },
+  plugins: {
+    SplashScreen: {
+      backgroundColor: '#082447',
+      showSpinner: false,
+    },
   },
 };
 

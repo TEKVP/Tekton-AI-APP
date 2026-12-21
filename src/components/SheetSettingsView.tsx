@@ -295,7 +295,11 @@ export function SheetSettingsView({
           <PWAInstallButton alwaysShowGuide />
         </div>
         <div className="mt-4 rounded-lg bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
-          Included in source: <code className="font-mono text-slate-800">capacitor.config.ts</code>,{' '}
+          Included in source:{' '}
+          <code className="font-mono text-slate-800">build-apk.bat</code>,{' '}
+          <code className="font-mono text-slate-800">build-apk.sh</code>,{' '}
+          <code className="font-mono text-slate-800">capacitor.config.ts</code>,{' '}
+          <code className="font-mono text-slate-800">twa-manifest.json</code>,{' '}
           <code className="font-mono text-slate-800">.github/workflows/android-apk.yml</code>, and{' '}
           <code className="font-mono text-slate-800">APK_BUILD_GUIDE.md</code>.
         </div>

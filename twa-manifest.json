@@ -1,0 +1,32 @@
+{
+  "packageId": "com.tektonelevators.leadhub",
+  "host": "ais-pre-clx4rh23ayvjbfz23sacbw-1049475112075.asia-east1.run.app",
+  "name": "Tekton Elevators — Lead Hub",
+  "launcherName": "Tekton Leads",
+  "display": "standalone",
+  "themeColor": "#082447",
+  "navigationColor": "#082447",
+  "navigationColorDark": "#082447",
+  "backgroundColor": "#082447",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-clx4rh23ayvjbfz23sacbw-1049475112075.asia-east1.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-clx4rh23ayvjbfz23sacbw-1049475112075.asia-east1.run.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 250,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "tekton"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-clx4rh23ayvjbfz23sacbw-1049475112075.asia-east1.run.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}
