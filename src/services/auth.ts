@@ -1,8 +1,12 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   User,
 } from 'firebase/auth';
@@ -11,7 +15,16 @@ import firebaseConfig from '../../firebase-applet-config.json';
 export const SCOPES = ['https://www.googleapis.com/auth/spreadsheets'];
 
 const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+
+export const auth = (() => {
+  try {
+    return initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    });
+  } catch {
+    return getAuth(app);
+  }
+})();
 
 const provider = new GoogleAuthProvider();
 SCOPES.forEach((scope) => provider.addScope(scope));
@@ -27,17 +40,27 @@ export const initAuth = (
 ) => {
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
-      if (cachedAccessToken) {
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
-      } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        if (onAuthFailure) onAuthFailure();
-      }
-    } else {
+      // Allow Email/Password users in even when there is no Google OAuth accessToken
+      if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken || '');
+    } else if (!isSigningIn) {
       cachedAccessToken = null;
       if (onAuthFailure) onAuthFailure();
     }
   });
+};
+
+export const emailSignIn = async (
+  email: string,
+  password: string
+): Promise<{ user: User; accessToken: string }> => {
+  try {
+    isSigningIn = true;
+    const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+    cachedAccessToken = null;
+    return { user: result.user, accessToken: '' };
+  } finally {
+    isSigningIn = false;
+  }
 };
 
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string }> => {
