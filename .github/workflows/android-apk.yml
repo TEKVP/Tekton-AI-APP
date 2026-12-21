@@ -32,7 +32,7 @@ jobs:
       - name: Install web dependencies & build dist
         run: |
           npm install --legacy-peer-deps
-          npm run build
+          npx vite build --base=./
           test -f dist/index.html
 
       - name: Install Capacitor & generate Android project
