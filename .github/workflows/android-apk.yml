@@ -53,7 +53,7 @@ jobs:
           done
           bg_file="android/app/src/main/res/values/ic_launcher_background.xml"
           if [ -f "$bg_file" ]; then
-            sed -i 's/#FFFFFF/#082447/gI' "$bg_file"
+            sed -i 's/#FFFFFF/#081B36/gI' "$bg_file"
           fi
 
       - name: Build Debug APK with Gradle
