@@ -1,18 +1,26 @@
-{
-  "appId": "com.tektonelevators.crm",
-  "appName": "Tekton Leads",
-  "webDir": "dist",
-  "server": {
-    "androidScheme": "https"
-  },
-  "android": {
-    "backgroundColor": "#081B36",
-    "allowMixedContent": false
-  },
-  "plugins": {
-    "SplashScreen": {
-      "backgroundColor": "#081B36",
-      "showSpinner": false
-    }
-  }
-}
+- name: Install Capacitor & generate Android project
+        run: |
+          rm -f capacitor.config.ts capacitor.config.mts capacitor.config.cts
+          cat <<'EOF' > capacitor.config.json
+          {
+            "appId": "com.tektonelevators.crm",
+            "appName": "Tekton Leads",
+            "webDir": "dist",
+            "server": {
+              "androidScheme": "https"
+            },
+            "android": {
+              "backgroundColor": "#081B36",
+              "allowMixedContent": false
+            },
+            "plugins": {
+              "SplashScreen": {
+                "backgroundColor": "#081B36",
+                "showSpinner": false
+              }
+            }
+          }
+          EOF
+          npm install --no-save --legacy-peer-deps @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+          npx cap add android
+          npx cap sync android
