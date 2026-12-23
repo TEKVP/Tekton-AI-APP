@@ -89,7 +89,15 @@ export interface SheetConnection {
   lastSyncedAt: string;
 }
 
+export interface BridgeConfig {
+  configured: boolean;
+  webAppUrl: string;
+  hasSecret: boolean;
+  updatedAt?: string;
+}
+
 export type TektonView =
+  | 'dashboard'
   | 'leads'
   | 'new_lead'
   | 'lead_detail'

@@ -26,7 +26,7 @@ import { triggerFileDownload } from '../store/storage';
 
 interface TektonLeadsViewProps {
   leads: TektonLead[];
-  sheetConnection: SheetConnection;
+  sheetConnection: SheetConnection | null;
   isLoading: boolean;
   onRefresh: () => void;
   onNewLead: () => void;
@@ -186,15 +186,17 @@ export default function TektonLeadsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={sheetConnection.spreadsheetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <ExternalLink className="h-3.5 w-3.5 text-amber-700" />
-            Open Sheet
-          </a>
+          {sheetConnection?.spreadsheetUrl && (
+            <a
+              href={sheetConnection.spreadsheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-amber-700" />
+              Open Sheet
+            </a>
+          )}
           <button
             type="button"
             onClick={onRefresh}

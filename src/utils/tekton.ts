@@ -420,43 +420,135 @@ export function sanitizeWhatsAppPhone(phone: string): string {
 }
 
 export function buildAppsScriptSnippet(spreadsheetId: string): string {
-  return `// Paste into Google Sheets -> Extensions -> Apps Script -> Deploy as Web App
-// Connects www.tektonelevators.com Designer Page, Instagram, & AI Chatbot directly to this Sheet
-function doPost(e) {
-  var ss = SpreadsheetApp.openById("${spreadsheetId || 'YOUR_SPREADSHEET_ID'}");
-  var leadsSheet = ss.getSheetByName("Leads");
-  var auditSheet = ss.getSheetByName("AuditLog");
-  var data = JSON.parse(e.postData.contents || "{}");
-  var now = Utilities.formatDate(new Date(), "Asia/Kolkata", "dd MMM yyyy, hh:mm a");
-  var id = "TK-" + Utilities.formatDate(new Date(), "Asia/Kolkata", "yyMMdd") + "-" + Math.floor(1000 + Math.random() * 9000);
+  return `// Tekton Elevators CRM — Complete Two-Way Google Sheets Bridge
+// Paste in Google Sheets -> Extensions -> Apps Script -> Deploy -> New Deployment -> Web App
+// Execute as: Me  |  Who has access: Anyone
+var SPREADSHEET_ID = "${spreadsheetId || 'PASTE_YOUR_SPREADSHEET_ID_HERE'}";
+var BRIDGE_KEY = ""; // Optional: set a secret key here and enter the same key in CRM Settings
 
-  leadsSheet.appendRow([
-    id, now, now,
-    data.customerName || "", data.companyOrProject || "",
-    data.phone || "", data.email || "", data.city || "",
-    data.source || "Google Website", "New", data.priority || "Medium",
-    data.liftType || "Home Lift", data.floors || "TBD",
-    data.capacity || "TBD", data.shaftDimensions || "",
-    data.doorType || "Not Decided", String(data.estimatedValueInr || 0),
-    data.assignedTo || "", data.nextFollowUp || "",
-    data.notes || "", "Captured via " + (data.source || "Website")
-  ]);
-
-  auditSheet.appendRow([
-    now, id, data.companyOrProject || data.customerName || id,
-    "Created", "Auto-captured from " + (data.source || "Website"),
-    data.source || "Webhook", data.source || "Website"
-  ]);
-
-  // Optional: Instant email notification to Tekton sales desk
-  MailApp.sendEmail({
-    to: "info@tektonelevators.com",
-    subject: "New Tekton Lead (" + (data.source || "Website") + "): " + (data.customerName || ""),
-    body: "Lead ID: " + id + "\\nPhone: " + (data.phone || "") + "\\nCity: " + (data.city || "") + "\\nLift: " + (data.liftType || "") + "\\nFloors: " + (data.floors || "") + "\\nShaft: " + (data.shaftDimensions || "")
-  });
-
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, leadId: id }))
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getSheets() {
+  var ss = SPREADSHEET_ID && SPREADSHEET_ID.indexOf("PASTE_") === -1
+    ? SpreadsheetApp.openById(SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+  var leads = ss.getSheetByName("Leads") || ss.insertSheet("Leads");
+  var audit = ss.getSheetByName("AuditLog") || ss.insertSheet("AuditLog");
+  if (leads.getLastRow() === 0) {
+    leads.appendRow(${JSON.stringify(LEADS_SHEET_HEADERS)});
+  }
+  if (audit.getLastRow() === 0) {
+    audit.appendRow(${JSON.stringify(AUDIT_SHEET_HEADERS)});
+  }
+  return { leads: leads, audit: audit };
+}
+
+function checkKey(k) {
+  return !BRIDGE_KEY || String(k || "") === String(BRIDGE_KEY);
+}
+
+function rowToObj(r, rowNumber) {
+  return {
+    id: String(r[0] || ""), rowNumber: rowNumber,
+    createdAt: String(r[1] || ""), updatedAt: String(r[2] || ""),
+    customerName: String(r[3] || ""), companyOrProject: String(r[4] || ""),
+    phone: String(r[5] || ""), email: String(r[6] || ""), city: String(r[7] || ""),
+    source: String(r[8] || "Google Website"), status: String(r[9] || "New"),
+    priority: String(r[10] || "Medium"), liftType: String(r[11] || "Home Lift"),
+    floors: String(r[12] || "TBD"), capacity: String(r[13] || "TBD"),
+    shaftDimensions: String(r[14] || ""), doorType: String(r[15] || "Not Decided"),
+    estimatedValueInr: Number(r[16] || 0), assignedTo: String(r[17] || ""),
+    nextFollowUp: String(r[18] || ""), notes: String(r[19] || ""), lastAction: String(r[20] || "")
+  };
+}
+
+function leadToRow(l) {
+  return [
+    l.id || "", l.createdAt || "", l.updatedAt || "",
+    l.customerName || "", l.companyOrProject || "", l.phone || "",
+    l.email || "", l.city || "", l.source || "Google Website",
+    l.status || "New", l.priority || "Medium", l.liftType || "Home Lift",
+    l.floors || "TBD", l.capacity || "TBD", l.shaftDimensions || "",
+    l.doorType || "Not Decided", String(Math.max(0, Math.round(Number(l.estimatedValueInr || 0)))),
+    l.assignedTo || "", l.nextFollowUp || "", l.notes || "", l.lastAction || ""
+  ];
+}
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (!checkKey(p.key)) return jsonOut({ ok: false, error: "Unauthorized" });
+  var s = getSheets();
+  var lData = s.leads.getLastRow() > 1 ? s.leads.getRange(2, 1, s.leads.getLastRow() - 1, 21).getDisplayValues() : [];
+  var aData = s.audit.getLastRow() > 1 ? s.audit.getRange(2, 1, s.audit.getLastRow() - 1, 7).getDisplayValues() : [];
+  var leads = [];
+  for (var i = 0; i < lData.length; i++) {
+    if (lData[i].join("").trim()) leads.push(rowToObj(lData[i], i + 2));
+  }
+  var audits = [];
+  for (var j = 0; j < aData.length; j++) {
+    if (aData[j].join("").trim()) {
+      audits.push({
+        id: "aud-" + (j + 2), timestamp: aData[j][0], leadId: aData[j][1],
+        customerLabel: aData[j][2], action: aData[j][3], summary: aData[j][4],
+        changedBy: aData[j][5], source: aData[j][6]
+      });
+    }
+  }
+  return jsonOut({ ok: true, leads: leads.reverse(), audits: audits.reverse() });
+}
+
+function doPost(e) {
+  var body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+  if (!checkKey(body.key)) return jsonOut({ ok: false, error: "Unauthorized" });
+  var s = getSheets();
+  var now = Utilities.formatDate(new Date(), "Asia/Kolkata", "dd MMM yyyy, hh:mm a");
+  var action = body.action || "create";
+
+  if (action === "create") {
+    var l = body.lead || body;
+    var id = l.id || ("TK-" + Utilities.formatDate(new Date(), "Asia/Kolkata", "yyMMdd") + "-" + Math.floor(1000 + Math.random() * 9000));
+    l.id = id; l.createdAt = l.createdAt || now; l.updatedAt = l.updatedAt || now;
+    s.leads.appendRow(leadToRow(l));
+    var a = body.audit || { timestamp: now, leadId: id, customerLabel: l.companyOrProject || l.customerName || id, action: "Created", summary: "Captured via " + (l.source || "Website"), changedBy: l.source || "CRM", source: l.source || "Website" };
+    s.audit.appendRow([a.timestamp || now, a.leadId || id, a.customerLabel || "", a.action || "Created", a.summary || "", a.changedBy || "", a.source || ""]);
+    return jsonOut({ ok: true, leadId: id, rowNumber: s.leads.getLastRow() });
+  }
+
+  if (action === "update" && body.lead) {
+    var targetId = String(body.lead.id || "");
+    var rows = s.leads.getLastRow() > 1 ? s.leads.getRange(2, 1, s.leads.getLastRow() - 1, 1).getDisplayValues() : [];
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === targetId) {
+        s.leads.getRange(i + 2, 1, 1, 21).setValues([leadToRow(body.lead)]);
+        if (body.audit) s.audit.appendRow([body.audit.timestamp || now, body.audit.leadId || targetId, body.audit.customerLabel || "", body.audit.action || "Updated", body.audit.summary || "", body.audit.changedBy || "", body.audit.source || ""]);
+        return jsonOut({ ok: true, updatedRow: i + 2 });
+      }
+    }
+    return jsonOut({ ok: false, error: "Lead ID not found in sheet: " + targetId });
+  }
+
+  if (action === "delete" && body.leadId) {
+    var delId = String(body.leadId);
+    var dRows = s.leads.getLastRow() > 1 ? s.leads.getRange(2, 1, s.leads.getLastRow() - 1, 1).getDisplayValues() : [];
+    for (var k = 0; k < dRows.length; k++) {
+      if (String(dRows[k][0]) === delId) {
+        s.leads.deleteRow(k + 2);
+        if (body.audit) s.audit.appendRow([body.audit.timestamp || now, body.audit.leadId || delId, body.audit.customerLabel || "", "Deleted", body.audit.summary || "", body.audit.changedBy || "", body.audit.source || ""]);
+        return jsonOut({ ok: true, deletedRow: k + 2 });
+      }
+    }
+    return jsonOut({ ok: false, error: "Lead ID not found: " + delId });
+  }
+
+  if (action === "audit" && body.audit) {
+    s.audit.appendRow([body.audit.timestamp || now, body.audit.leadId || "", body.audit.customerLabel || "", body.audit.action || "Updated", body.audit.summary || "", body.audit.changedBy || "", body.audit.source || ""]);
+    return jsonOut({ ok: true });
+  }
+
+  return jsonOut({ ok: false, error: "Unsupported action" });
 }`;
 }
 

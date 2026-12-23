@@ -4,7 +4,7 @@ import { AuditLogEntry, SheetConnection } from '../types';
 
 interface AuditLogViewProps {
   audits: AuditLogEntry[];
-  sheetConnection: SheetConnection;
+  sheetConnection: SheetConnection | null;
   loading: boolean;
   onSync: () => void;
   onOpenLeadId: (leadId: string) => void;
@@ -54,20 +54,22 @@ export function AuditLogView({
           </h2>
           <p className="text-xs text-slate-500">
             Every creation, edit, status change, note, and deletion written to
-            the <span className="font-medium">{sheetConnection.auditTabName}</span>{' '}
+            the <span className="font-medium">{sheetConnection?.auditTabName || 'AuditLog'}</span>{' '}
             tab in Google Sheets.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <a
-            href={sheetConnection.spreadsheetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 whitespace-nowrap hover:bg-slate-50"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Open Sheet
-          </a>
+          {sheetConnection?.spreadsheetUrl && (
+            <a
+              href={sheetConnection.spreadsheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 whitespace-nowrap hover:bg-slate-50"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Open Sheet
+            </a>
+          )}
           <button
             type="button"
             onClick={onSync}
