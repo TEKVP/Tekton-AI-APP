@@ -29,23 +29,21 @@ import TektonLeadsView from './components/TektonLeadsView';
 import TektonLogo from './components/TektonLogo';
 import {
   clearAccessToken,
+  emailSignIn,
+  formatAuthError,
   getAccessToken,
   googleSignIn,
   initAuth,
-  logout as googleLogout,
+  logout as firebaseLogout,
 } from './services/auth';
 import {
-  changeAdminCredentials,
-  CrmApiError,
   disconnectBridge,
-  fetchAuthStatus,
-  fetchBridgeConfig,
-  loginWithCredentials,
-  logoutSession,
+  getSessionToken,
   mutateViaBridge,
   saveBridgeConfig,
-  setupAdminCredentials,
+  setDirectBridgeSecret,
   syncViaBridge,
+  validateBridgeUrl,
 } from './services/crmApi';
 import {
   appendLeadAndAudit,
@@ -57,10 +55,12 @@ import {
   updateLeadAndAudit,
 } from './services/googleSheets';
 import {
+  loadBridgeConnection,
   loadBrowserAlertsPreference,
   loadReadNotificationIds,
   loadSheetConnection,
   makeId,
+  saveBridgeConnection,
   saveBrowserAlertsPreference,
   saveReadNotificationIds,
   saveSheetConnection,
@@ -98,30 +98,23 @@ const VIEW_TITLES: Record<TektonView, string> = {
   ai_intake: 'AI Intake & Channels',
   audit: 'Audit Log',
   notifications: 'Notifications',
-  settings: 'Settings & Credentials',
+  settings: 'Settings & Sync',
 };
 
 export default function App() {
-  // --- CRM Username / Password Auth State ---
+  // --- Firebase Auth State (Google Sign-In primary, Email/Password optional fallback) ---
   const [authLoading, setAuthLoading] = useState(true);
-  const [needsSetup, setNeedsSetup] = useState(false);
-  const [envOverride, setEnvOverride] = useState(false);
-  const [crmUsername, setCrmUsername] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // --- Two-Way Apps Script Bridge State ---
-  const [bridgeConfig, setBridgeConfig] = useState<BridgeConfig>({
-    configured: false,
-    webAppUrl: '',
-    hasSecret: false,
-  });
+  // --- Two-Way Apps Script Bridge State (URL persisted locally for static/APK restarts) ---
+  const [bridgeConfig, setBridgeConfig] = useState<BridgeConfig>(() => loadBridgeConnection());
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [bridgeLastSyncedAt, setBridgeLastSyncedAt] = useState<string | undefined>(undefined);
 
-  // --- Optional Direct Google OAuth State ---
-  const [googleUser, setGoogleUser] = useState<User | null>(null);
-  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
+  // --- Optional Direct Google OAuth Sheet State ---
   const [sheetConnection, setSheetConnection] = useState<SheetConnection | null>(() =>
     loadSheetConnection()
   );
@@ -152,11 +145,19 @@ export default function App() {
   );
 
   const toastTimerRef = useRef<number | null>(null);
-  const isGoogleSignedIn = Boolean(googleUser && getAccessToken());
+  const hasSheetsAccessToken = Boolean(getAccessToken());
+  const isGoogleProviderUser = Boolean(
+    authUser?.providerData?.some((p) => p.providerId === 'google.com')
+  );
+  const operatorLabel =
+    authUser?.displayName || authUser?.email || 'Tekton Operator';
+  const authProviderLabel = isGoogleProviderUser
+    ? 'Google Account'
+    : 'Email & Password';
 
   const syncMode: 'none' | 'bridge' | 'oauth' = bridgeConfig.configured
     ? 'bridge'
-    : isGoogleSignedIn && sheetConnection
+    : authUser && hasSheetsAccessToken && sheetConnection
     ? 'oauth'
     : 'none';
 
@@ -192,43 +193,36 @@ export default function App() {
     [browserAlertsEnabled]
   );
 
-  // Check initial auth setup status on boot
+  // Listen for persistent Firebase Auth session on boot (survives reloads & app restarts).
   useEffect(() => {
     let active = true;
-    (async () => {
-      try {
-        const status = await fetchAuthStatus();
+    const unsub = initAuth(
+      (authedUser) => {
         if (!active) return;
-        setNeedsSetup(status.needsSetup);
-        setEnvOverride(status.envOverride);
-      } catch {
-        // Keep setup screen safe fallback
-      } finally {
-        if (active) setAuthLoading(false);
+        setAuthUser(authedUser);
+        setAuthError(null);
+        setAuthLoading(false);
+      },
+      () => {
+        if (!active) return;
+        setAuthUser(null);
+        setAuthLoading(false);
       }
-    })();
-
-    const unsubGoogle = initAuth(
-      (authedUser) => setGoogleUser(authedUser),
-      () => setGoogleUser(null)
     );
     return () => {
       active = false;
-      unsubGoogle();
+      unsub();
     };
   }, []);
 
   const handleCrmError = useCallback(
     (err: unknown, fallback: string) => {
-      if (err instanceof CrmApiError && err.status === 401) {
-        setCrmUsername(null);
-        setAuthError('Your session expired. Please sign in again.');
-        return;
-      }
       if (err instanceof SheetsApiError && err.status === 401) {
         clearAccessToken();
-        setGoogleUser(null);
-        showToast('err', 'Google Sheets OAuth session expired. Reconnect in Settings.');
+        showToast(
+          'err',
+          'Google Sheets OAuth token expired. Re-authorize Google Sheets in Settings (or use the Apps Script Bridge).'
+        );
         return;
       }
       const message = err instanceof Error ? err.message : fallback;
@@ -243,13 +237,15 @@ export default function App() {
       mode: 'bridge' | 'oauth',
       silent = false,
       connOverride?: SheetConnection,
-      rethrow = false
+      rethrow = false,
+      bridgeUrlOverride?: string
     ) => {
       setLoadingData(true);
       setDataError(null);
       try {
         if (mode === 'bridge') {
-          const res = await syncViaBridge();
+          const targetUrl = bridgeUrlOverride || bridgeConfig.webAppUrl;
+          const res = await syncViaBridge(targetUrl);
           setLeads(res.leads);
           setAudits(res.audits);
           setBridgeLastSyncedAt(new Date().toISOString());
@@ -277,7 +273,7 @@ export default function App() {
         setLoadingData(false);
       }
     },
-    [handleCrmError, sheetConnection, showToast]
+    [bridgeConfig.webAppUrl, handleCrmError, sheetConnection, showToast]
   );
 
   const syncNow = useCallback(
@@ -288,103 +284,114 @@ export default function App() {
     [performSync, syncMode]
   );
 
-  // After CRM login, fetch server bridge configuration and auto-sync if configured
+  // After Firebase login (or session restoration), auto-sync configured Google Sheet.
   useEffect(() => {
-    if (!crmUsername) return;
-    let active = true;
-    (async () => {
-      try {
-        const cfg = await fetchBridgeConfig();
-        if (!active) return;
-        setBridgeConfig(cfg);
-        if (cfg.configured) {
-          await performSync('bridge', true);
-        } else if (isGoogleSignedIn && sheetConnection) {
-          await performSync('oauth', true, sheetConnection);
-        }
-      } catch (err) {
-        if (active) handleCrmError(err, 'Could not load sync configuration.');
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [crmUsername]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!authUser) return;
+    if (bridgeConfig.configured && bridgeConfig.webAppUrl) {
+      void performSync('bridge', true, undefined, false, bridgeConfig.webAppUrl);
+    } else if (hasSheetsAccessToken && sheetConnection) {
+      void performSync('oauth', true, sheetConnection);
+    }
+  }, [authUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Background two-way auto-sync every 45s while tab is visible so direct Sheet edits flow in
+  // Background two-way auto-sync every 45s while tab is visible so direct Sheet edits flow in.
   useEffect(() => {
-    if (!crmUsername || syncMode === 'none') return;
+    if (!authUser || syncMode === 'none') return;
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void performSync(syncMode, true);
       }
     }, 45000);
     return () => window.clearInterval(id);
-  }, [crmUsername, performSync, syncMode]);
+  }, [authUser, performSync, syncMode]);
 
-  // --- CRM Auth Handlers ---
-  const handleSetup = async (username: string, password: string) => {
+  // --- Primary Auth Handlers (Firebase Google Sign-In & optional Email/Password) ---
+  const handleGoogleLogin = async () => {
+    if (isGoogleSigningIn) return;
+    setIsGoogleSigningIn(true);
+    setAuthError(null);
+    try {
+      const { user, accessToken } = await googleSignIn();
+      setAuthUser(user);
+      if (bridgeConfig.configured && bridgeConfig.webAppUrl) {
+        await performSync('bridge', true, undefined, false, bridgeConfig.webAppUrl);
+      } else if (accessToken && sheetConnection) {
+        await performSync('oauth', true, sheetConnection);
+      } else if (accessToken && !sheetConnection && activeView === 'settings') {
+        setShowSheetSetup(true);
+      }
+      showToast('ok', `Signed in as ${user.email || user.displayName || 'Google user'}.`);
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      showToast('err', msg);
+    } finally {
+      setIsGoogleSigningIn(false);
+    }
+  };
+
+  const handleEmailSignIn = async (email: string, password: string) => {
+    if (authBusy) return;
     setAuthBusy(true);
     setAuthError(null);
     try {
-      const res = await setupAdminCredentials(username, password);
-      setNeedsSetup(false);
-      setEnvOverride(Boolean(res.envOverride));
-      setCrmUsername(res.username);
+      const { user } = await emailSignIn(email, password);
+      setAuthUser(user);
       setActiveView('dashboard');
-      showToast('ok', 'Admin login created. Welcome to Tekton Elevators CRM.');
+      showToast('ok', `Signed in as ${user.email || 'user'}.`);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Setup failed.');
+      setAuthError(formatAuthError(err));
     } finally {
       setAuthBusy(false);
     }
   };
 
-  const handleLogin = async (username: string, password: string) => {
-    setAuthBusy(true);
-    setAuthError(null);
+  const handleSignOut = async () => {
     try {
-      const res = await loginWithCredentials(username, password);
-      setEnvOverride(Boolean(res.envOverride));
-      setCrmUsername(res.username);
-      setActiveView('dashboard');
+      await firebaseLogout();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Invalid username or password.');
+      showToast('err', formatAuthError(err));
     } finally {
-      setAuthBusy(false);
+      setDirectBridgeSecret('');
+      setAuthUser(null);
+      setLeads([]);
+      setAudits([]);
+      setSessionNotifications([]);
+      setSelectedLeadId(null);
+      setEditingLead(null);
+      setShowSheetSetup(false);
+      setAuthError(null);
+      setActiveView('dashboard');
     }
   };
 
-  const handleChangeCredentials = async (
-    currentPassword: string,
-    newUsername: string,
-    newPassword: string
-  ) => {
-    const res = await changeAdminCredentials(currentPassword, newUsername, newPassword);
-    setCrmUsername(res.username);
-    showToast('ok', 'Login credentials updated.');
-  };
-
-  const handleCrmLogout = async () => {
-    await logoutSession();
-    setCrmUsername(null);
-    setLeads([]);
-    setAudits([]);
-    setSessionNotifications([]);
-    setSelectedLeadId(null);
-    setEditingLead(null);
-    setShowSheetSetup(false);
-    setAuthError(null);
-    setActiveView('dashboard');
-  };
-
-  // --- Bridge Handlers ---
+  // --- Two-Way Apps Script Bridge Handlers ---
   const handleSaveBridge = async (webAppUrl: string, sharedSecret: string) => {
+    const parsed = validateBridgeUrl(webAppUrl);
+    if (!parsed) {
+      throw new Error(
+        'Enter a valid Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec).'
+      );
+    }
+    const cleanUrl = parsed.toString();
     setBridgeBusy(true);
     try {
-      const cfg = await saveBridgeConfig(webAppUrl, sharedSecret);
-      setBridgeConfig(cfg);
-      await performSync('bridge', false, undefined, true);
+      let nextCfg: BridgeConfig = {
+        configured: true,
+        webAppUrl: cleanUrl,
+        hasSecret: Boolean(sharedSecret.trim()),
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (getSessionToken()) {
+        nextCfg = await saveBridgeConfig(cleanUrl, sharedSecret);
+      } else {
+        setDirectBridgeSecret(sharedSecret);
+      }
+
+      setBridgeConfig(nextCfg);
+      saveBridgeConnection(nextCfg);
+      await performSync('bridge', false, undefined, true, cleanUrl);
     } finally {
       setBridgeBusy(false);
     }
@@ -393,10 +400,14 @@ export default function App() {
   const handleDisconnectBridge = async () => {
     setBridgeBusy(true);
     try {
-      await disconnectBridge();
+      if (getSessionToken()) {
+        await disconnectBridge();
+      }
+      setDirectBridgeSecret('');
       setBridgeConfig({ configured: false, webAppUrl: '', hasSecret: false });
+      saveBridgeConnection(null);
       setBridgeLastSyncedAt(undefined);
-      if (!(isGoogleSignedIn && sheetConnection)) {
+      if (!(hasSheetsAccessToken && sheetConnection)) {
         setLeads([]);
         setAudits([]);
       }
@@ -406,36 +417,6 @@ export default function App() {
     } finally {
       setBridgeBusy(false);
     }
-  };
-
-  // --- Optional Google OAuth Handlers ---
-  const handleGoogleLogin = async () => {
-    setIsGoogleSigningIn(true);
-    try {
-      const { user } = await googleSignIn();
-      setGoogleUser(user);
-      if (sheetConnection && !bridgeConfig.configured) {
-        await performSync('oauth', true, sheetConnection);
-      } else if (!sheetConnection) {
-        setShowSheetSetup(true);
-      }
-      showToast('ok', `Google connected: ${user.email || 'Account'}`);
-    } catch (err) {
-      showToast('err', err instanceof Error ? err.message : 'Google Sign-In cancelled.');
-    } finally {
-      setIsGoogleSigningIn(false);
-    }
-  };
-
-  const handleGoogleSignOut = async () => {
-    await googleLogout();
-    setGoogleUser(null);
-    setShowSheetSetup(false);
-    if (!bridgeConfig.configured) {
-      setLeads([]);
-      setAudits([]);
-    }
-    showToast('ok', 'Disconnected Google account.');
   };
 
   const handleCreateSpreadsheet = async (title: string) => {
@@ -482,7 +463,7 @@ export default function App() {
   const handleSwitchSheet = () => {
     setSheetConnection(null);
     saveSheetConnection(null);
-    setShowSheetSetup(isGoogleSignedIn);
+    setShowSheetSetup(hasSheetsAccessToken);
     if (!bridgeConfig.configured) {
       setLeads([]);
       setAudits([]);
@@ -514,13 +495,16 @@ export default function App() {
         customerLabel: lead.companyOrProject || lead.customerName,
         action: isAiIntake ? 'AI Intake' : 'Created',
         summary: `New ${lead.liftType} inquiry (${lead.floors}, ${lead.city || 'location TBD'}) via ${lead.source}.`,
-        changedBy: crmUsername || 'Admin',
+        changedBy: operatorLabel,
         source: lead.source,
       };
       let savedLead: TektonLead = lead;
 
       if (syncMode === 'bridge') {
-        const res = await mutateViaBridge({ action: 'create', lead, audit });
+        const res = await mutateViaBridge(
+          { action: 'create', lead, audit },
+          bridgeConfig.webAppUrl
+        );
         savedLead = { ...lead, rowNumber: res.rowNumber };
         setBridgeLastSyncedAt(new Date().toISOString());
       } else {
@@ -551,7 +535,10 @@ export default function App() {
 
   const persistUpdate = async (updatedLead: TektonLead, audit: AuditLogEntry) => {
     if (syncMode === 'bridge') {
-      await mutateViaBridge({ action: 'update', lead: updatedLead, audit });
+      await mutateViaBridge(
+        { action: 'update', lead: updatedLead, audit },
+        bridgeConfig.webAppUrl
+      );
       setBridgeLastSyncedAt(new Date().toISOString());
     } else {
       const token = getAccessToken();
@@ -581,7 +568,7 @@ export default function App() {
       ...existingLead,
       ...data,
       updatedAt: now,
-      lastAction: `Edited by ${crmUsername || 'Admin'}`,
+      lastAction: `Edited by ${operatorLabel}`,
     };
     const changes = diffLeadChanges(existingLead, updatedLead);
     if (changes.length === 0) {
@@ -610,7 +597,7 @@ export default function App() {
             customerLabel: updatedLead.companyOrProject || updatedLead.customerName,
             action: 'Updated',
             summary: changes.join('; '),
-            changedBy: crmUsername || 'Admin',
+            changedBy: operatorLabel,
             source: 'Tekton CRM',
           };
           await persistUpdate(updatedLead, audit);
@@ -664,7 +651,7 @@ export default function App() {
             customerLabel: lead.companyOrProject || lead.customerName,
             action: 'Status Changed',
             summary: `Status: ${lead.status} → ${nextStatus}`,
-            changedBy: crmUsername || 'Admin',
+            changedBy: operatorLabel,
             source: 'Tekton CRM',
           };
           await persistUpdate(updatedLead, audit);
@@ -716,7 +703,7 @@ export default function App() {
             customerLabel: lead.companyOrProject || lead.customerName,
             action: 'Note Added',
             summary: noteText,
-            changedBy: crmUsername || 'Admin',
+            changedBy: operatorLabel,
             source: 'Tekton CRM',
           };
           await persistUpdate(updatedLead, audit);
@@ -754,11 +741,14 @@ export default function App() {
             customerLabel: lead.companyOrProject || lead.customerName,
             action: 'Deleted',
             summary: `Deleted ${lead.customerName} (${lead.phone}, ${lead.liftType}).`,
-            changedBy: crmUsername || 'Admin',
+            changedBy: operatorLabel,
             source: 'Tekton CRM',
           };
           if (syncMode === 'bridge') {
-            await mutateViaBridge({ action: 'delete', leadId: lead.id, audit });
+            await mutateViaBridge(
+              { action: 'delete', leadId: lead.id, audit },
+              bridgeConfig.webAppUrl
+            );
             setBridgeLastSyncedAt(new Date().toISOString());
           } else {
             const token = getAccessToken();
@@ -859,15 +849,16 @@ export default function App() {
     );
   }
 
-  // --- Secure Login / First-Run Setup Gate ---
-  if (!crmUsername) {
+  // --- Primary Auth Gate (Google Sign-In + optional Firebase Email/Password fallback) ---
+  if (!authUser) {
     return (
       <LoginScreen
-        needsSetup={needsSetup}
         busy={authBusy}
+        googleBusy={isGoogleSigningIn}
         error={authError}
-        onLogin={handleLogin}
-        onSetup={handleSetup}
+        onGoogleSignIn={handleGoogleLogin}
+        onEmailSignIn={handleEmailSignIn}
+        onClearError={() => setAuthError(null)}
       />
     );
   }
@@ -944,7 +935,7 @@ export default function App() {
 
       {/* Signed-in CRM Operator Footer */}
       <div className="border-t border-white/10 p-4">
-        <p className="truncate text-xs font-semibold text-white">{crmUsername}</p>
+        <p className="truncate text-xs font-semibold text-white">{operatorLabel}</p>
         <p className="mt-0.5 truncate text-[11px] text-slate-300">
           {syncMode === 'bridge'
             ? 'Two-way Apps Script Sync'
@@ -954,11 +945,11 @@ export default function App() {
         </p>
         <button
           type="button"
-          onClick={() => void handleCrmLogout()}
+          onClick={() => void handleSignOut()}
           className="mt-3 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-white/20 text-xs font-medium text-slate-100 hover:bg-white/10"
         >
           <LogOut className="h-3.5 w-3.5" />
-          Lock / Sign out
+          Sign out
         </button>
       </div>
     </div>
@@ -1092,7 +1083,7 @@ export default function App() {
             </div>
           )}
 
-          {showSheetSetup && isGoogleSignedIn ? (
+          {showSheetSetup && hasSheetsAccessToken ? (
             <SheetSetupPanel
               onCreateNew={handleCreateSpreadsheet}
               onConnectExisting={handleConnectExistingSpreadsheet}
@@ -1168,7 +1159,7 @@ export default function App() {
           ) : activeView === 'ai_intake' ? (
             <AiIntakeView
               sheetConnection={sheetConnection}
-              userEmail={crmUsername}
+              userEmail={authUser.email || operatorLabel}
               busy={saving}
               onSaveAiLead={(lead) => createLead(lead, true)}
             />
@@ -1197,26 +1188,25 @@ export default function App() {
             />
           ) : (
             <SheetSettingsView
-              crmUsername={crmUsername}
-              envOverride={envOverride}
-              onChangeCredentials={handleChangeCredentials}
+              userDisplayName={operatorLabel}
+              userEmail={authUser.email || null}
+              authProviderLabel={authProviderLabel}
               bridgeConfig={bridgeConfig}
               bridgeBusy={bridgeBusy}
               onSaveBridge={handleSaveBridge}
               onDisconnectBridge={handleDisconnectBridge}
               sheetConnection={sheetConnection}
-              googleEmail={googleUser?.email || null}
-              isGoogleSignedIn={isGoogleSignedIn}
+              isGoogleSignedIn={isGoogleProviderUser}
+              hasSheetsAccessToken={hasSheetsAccessToken}
               isGoogleSigningIn={isGoogleSigningIn}
               leadsCount={leads.length}
               auditsCount={audits.length}
               syncing={loadingData}
               onGoogleSignIn={() => void handleGoogleLogin()}
-              onGoogleSignOut={() => void handleGoogleSignOut()}
               onSync={() => void syncNow(false)}
               onSwitchSheet={handleSwitchSheet}
               onOpenSheetSetup={() => setShowSheetSetup(true)}
-              onCrmLogout={() => void handleCrmLogout()}
+              onSignOut={() => void handleSignOut()}
             />
           )}
         </main>

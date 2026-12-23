@@ -1,10 +1,50 @@
-import { SheetConnection } from '../types';
+import { BridgeConfig, SheetConnection } from '../types';
 
 const SHEET_CONN_KEY = 'tekton_sheet_conn_v1';
+const BRIDGE_CONN_KEY = 'tekton_bridge_conn_v1';
 const READ_NOTIFS_KEY = 'tekton_read_notifs_v1';
 const BROWSER_ALERTS_KEY = 'tekton_browser_alerts_v1';
 const CUSTOM_LOGO_KEY = 'tekton_custom_logo_v1';
 export const CUSTOM_LOGO_EVENT = 'tekton-logo-updated';
+
+export function loadBridgeConnection(): BridgeConfig {
+  try {
+    const raw = localStorage.getItem(BRIDGE_CONN_KEY);
+    if (!raw) return { configured: false, webAppUrl: '', hasSecret: false };
+    const parsed = JSON.parse(raw) as Partial<BridgeConfig>;
+    if (!parsed.webAppUrl || typeof parsed.webAppUrl !== 'string') {
+      return { configured: false, webAppUrl: '', hasSecret: false };
+    }
+    return {
+      configured: true,
+      webAppUrl: parsed.webAppUrl,
+      hasSecret: false,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
+    };
+  } catch {
+    return { configured: false, webAppUrl: '', hasSecret: false };
+  }
+}
+
+export function saveBridgeConnection(cfg: BridgeConfig | null): void {
+  try {
+    if (!cfg || !cfg.configured || !cfg.webAppUrl) {
+      localStorage.removeItem(BRIDGE_CONN_KEY);
+      return;
+    }
+    // Persist only the non-sensitive Web App URL metadata (never BRIDGE_KEY secrets).
+    localStorage.setItem(
+      BRIDGE_CONN_KEY,
+      JSON.stringify({
+        configured: true,
+        webAppUrl: cfg.webAppUrl,
+        updatedAt: cfg.updatedAt || new Date().toISOString(),
+      })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function loadSheetConnection(): SheetConnection | null {
   try {

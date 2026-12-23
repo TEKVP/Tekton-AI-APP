@@ -1,35 +1,53 @@
-import { Eye, EyeOff, Lock, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eye, EyeOff, Lock, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import TektonLogo from './TektonLogo';
 
 interface LoginScreenProps {
-  needsSetup: boolean;
   busy: boolean;
+  googleBusy: boolean;
   error: string | null;
-  onLogin: (username: string, password: string) => Promise<void>;
-  onSetup: (username: string, password: string) => Promise<void>;
+  onGoogleSignIn: () => Promise<void>;
+  onEmailSignIn: (email: string, password: string) => Promise<void>;
+  onClearError: () => void;
 }
 
 export function LoginScreen({
-  needsSetup,
   busy,
+  googleBusy,
   error,
-  onLogin,
-  onSetup,
+  onGoogleSignIn,
+  onEmailSignIn,
+  onClearError,
 }: LoginScreenProps) {
-  const [username, setUsername] = useState('');
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
+  const anyBusy = busy || googleBusy;
+  const displayError = localError || error;
 
-    const trimmedUser = username.trim();
-    if (!trimmedUser) {
-      setLocalError('Enter your username.');
+  const handleGoogleClick = () => {
+    setLocalError(null);
+    onClearError();
+    void onGoogleSignIn();
+  };
+
+  const handleEmailSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (anyBusy) return;
+    setLocalError(null);
+    onClearError();
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setLocalError('Enter your email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setLocalError('Enter a valid email address.');
       return;
     }
     if (!password) {
@@ -37,27 +55,8 @@ export function LoginScreen({
       return;
     }
 
-    if (needsSetup) {
-      if (trimmedUser.length < 3) {
-        setLocalError('Username must be at least 3 characters.');
-        return;
-      }
-      if (password.length < 6) {
-        setLocalError('Password must be at least 6 characters.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setLocalError('Passwords do not match.');
-        return;
-      }
-      await onSetup(trimmedUser, password);
-      return;
-    }
-
-    await onLogin(trimmedUser, password);
+    await onEmailSignIn(trimmedEmail, password);
   };
-
-  const displayError = localError || error;
 
   return (
     <div className="flex min-h-screen flex-col justify-between bg-[#082447] text-white">
@@ -86,121 +85,140 @@ export function LoginScreen({
               </span>
             </div>
             <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">
-              {needsSetup ? 'Set Up Admin Login' : 'Sign in to Dashboard'}
+              Sign in to Dashboard
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              {needsSetup
-                ? 'Create your secure username and password once. You can change them anytime inside CRM Settings.'
-                : 'Enter your Tekton Elevators CRM credentials to access leads, analytics, and two-way Google Sheets sync.'}
+              Use your authorized Google account to access Tekton Elevators leads, analytics, and
+              two-way Google Sheets sync.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 px-6 py-6 sm:px-7" noValidate>
+          <div className="space-y-4 px-6 py-6 sm:px-7">
             {displayError && (
               <div
                 role="alert"
-                className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-rose-800"
               >
                 {displayError}
               </div>
             )}
 
-            <div>
-              <label
-                htmlFor="crm-username"
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
-              >
-                Username
-              </label>
-              <div className="relative">
-                <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="crm-username"
-                  type="text"
-                  autoComplete="username"
-                  autoFocus
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    if (localError) setLocalError(null);
-                  }}
-                  placeholder="Enter username"
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#082447] focus:outline-none focus:ring-2 focus:ring-[#082447]/15"
-                />
-              </div>
+            {/* Primary Login Flow: Google Sign-In */}
+            <div className="space-y-2.5">
+              <GoogleSignInButton
+                onClick={handleGoogleClick}
+                isSigningIn={googleBusy}
+                label="Continue with Google"
+                fullWidth
+              />
+              {googleBusy && (
+                <p className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#082447]">
+                  <RefreshCw className="h-3 w-3 animate-spin" />
+                  Opening Google Sign-In…
+                </p>
+              )}
+              <p className="text-center text-[11px] text-slate-500">
+                Sessions stay signed in securely across reloads and app restarts.
+              </p>
             </div>
 
-            <div>
-              <label
-                htmlFor="crm-password"
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
+            {/* Secondary Working Fallback: Firebase Email / Password */}
+            <div className="border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEmailForm((prev) => !prev);
+                  setLocalError(null);
+                  onClearError();
+                }}
+                aria-expanded={showEmailForm}
+                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
               >
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="crm-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={needsSetup ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (localError) setLocalError(null);
-                  }}
-                  placeholder={needsSetup ? 'Minimum 6 characters' : 'Enter password'}
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white pr-10 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#082447] focus:outline-none focus:ring-2 focus:ring-[#082447]/15"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+                <span>Or sign in with Email &amp; Password</span>
+                {showEmailForm ? (
+                  <ChevronUp className="h-4 w-4 text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-400" />
+                )}
+              </button>
+
+              {showEmailForm && (
+                <form onSubmit={handleEmailSubmit} className="mt-3 space-y-3.5" noValidate>
+                  <div>
+                    <label
+                      htmlFor="crm-email"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="crm-email"
+                        type="email"
+                        autoComplete="email"
+                        disabled={anyBusy}
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (localError) setLocalError(null);
+                          if (error) onClearError();
+                        }}
+                        placeholder="you@tektonelevators.com"
+                        className="h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#082447] focus:outline-none focus:ring-2 focus:ring-[#082447]/15 disabled:bg-slate-50 disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="crm-password"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
+                      Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="crm-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        disabled={anyBusy}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (localError) setLocalError(null);
+                          if (error) onClearError();
+                        }}
+                        placeholder="Enter password"
+                        className="h-11 w-full rounded-lg border border-slate-300 bg-white pr-10 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#082447] focus:outline-none focus:ring-2 focus:ring-[#082447]/15 disabled:bg-slate-50 disabled:opacity-60"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={anyBusy}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#082447] px-4 text-sm font-semibold text-white transition hover:bg-[#0D3260] disabled:opacity-60"
+                  >
+                    {busy && <RefreshCw className="h-4 w-4 animate-spin" />}
+                    {busy ? 'Signing in…' : 'Sign in with Email'}
+                  </button>
+                  <p className="text-center text-[11px] text-slate-500">
+                    For accounts configured in Firebase Authentication (Email/Password provider).
+                  </p>
+                </form>
+              )}
             </div>
-
-            {needsSetup && (
-              <div>
-                <label
-                  htmlFor="crm-password-confirm"
-                  className="mb-1.5 block text-xs font-semibold text-slate-700"
-                >
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="crm-password-confirm"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => {
-                      setConfirmPassword(e.target.value);
-                      if (localError) setLocalError(null);
-                    }}
-                    placeholder="Re-enter password"
-                    className="h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#082447] focus:outline-none focus:ring-2 focus:ring-[#082447]/15"
-                  />
-                </div>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#082447] px-4 text-sm font-semibold text-white transition hover:bg-[#0D3260] disabled:opacity-60"
-            >
-              {busy && <RefreshCw className="h-4 w-4 animate-spin" />}
-              {needsSetup ? 'Create Login & Enter Dashboard' : 'Enter Dashboard'}
-            </button>
-
-            <p className="pt-1 text-center text-[11px] text-slate-500">
-              Protected session verified on the server • Tekton Elevators Enterprise CRM
-            </p>
-          </form>
+          </div>
         </section>
       </main>
 

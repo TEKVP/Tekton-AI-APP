@@ -8,6 +8,8 @@ import {
   TektonPriority,
 } from '../types';
 
+export const DEFAULT_SPREADSHEET_ID = '1Y6YWJZLXA-TObkTglN20Zh6THRyWV51fpKH-1waasN0';
+
 export const TEKTON_SOURCES: TektonLeadSource[] = [
   'Walk-in',
   'Incoming Call',
@@ -419,11 +421,18 @@ export function sanitizeWhatsAppPhone(phone: string): string {
   return digits;
 }
 
-export function buildAppsScriptSnippet(spreadsheetId: string): string {
+export function buildAppsScriptSnippet(spreadsheetId?: string): string {
+  const effectiveId =
+    spreadsheetId &&
+    spreadsheetId.trim() &&
+    spreadsheetId.trim() !== 'YOUR_SPREADSHEET_ID' &&
+    !spreadsheetId.trim().startsWith('PASTE_')
+      ? spreadsheetId.trim()
+      : DEFAULT_SPREADSHEET_ID;
   return `// Tekton Elevators CRM — Complete Two-Way Google Sheets Bridge
 // Paste in Google Sheets -> Extensions -> Apps Script -> Deploy -> New Deployment -> Web App
 // Execute as: Me  |  Who has access: Anyone
-var SPREADSHEET_ID = "${spreadsheetId || 'PASTE_YOUR_SPREADSHEET_ID_HERE'}";
+var SPREADSHEET_ID = "${effectiveId}";
 var BRIDGE_KEY = ""; // Optional: set a secret key here and enter the same key in CRM Settings
 
 function jsonOut(obj) {

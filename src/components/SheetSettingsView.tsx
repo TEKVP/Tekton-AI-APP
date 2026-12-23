@@ -6,7 +6,6 @@ import {
   FileSpreadsheet,
   Globe,
   ImagePlus,
-  KeyRound,
   Link2,
   LogOut,
   Mail,
@@ -17,71 +16,61 @@ import {
   Smartphone,
   Unlink,
 } from 'lucide-react';
-import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { loadCustomLogoUrl, saveCustomLogoUrl } from '../store/storage';
 import { BridgeConfig, SheetConnection } from '../types';
-import { buildAppsScriptSnippet, formatIstTimestamp } from '../utils/tekton';
+import {
+  buildAppsScriptSnippet,
+  DEFAULT_SPREADSHEET_ID,
+  formatIstTimestamp,
+} from '../utils/tekton';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { PWAInstallButton } from './PWAInstallButton';
 import TektonLogo from './TektonLogo';
 
 interface SheetSettingsViewProps {
-  crmUsername: string;
-  envOverride: boolean;
-  onChangeCredentials: (
-    currentPassword: string,
-    newUsername: string,
-    newPassword: string
-  ) => Promise<void>;
+  userDisplayName: string;
+  userEmail: string | null;
+  authProviderLabel: string;
   bridgeConfig: BridgeConfig;
   bridgeBusy: boolean;
   onSaveBridge: (webAppUrl: string, sharedSecret: string) => Promise<void>;
   onDisconnectBridge: () => Promise<void>;
   sheetConnection: SheetConnection | null;
-  googleEmail: string | null;
   isGoogleSignedIn: boolean;
+  hasSheetsAccessToken: boolean;
   isGoogleSigningIn: boolean;
   leadsCount: number;
   auditsCount: number;
   syncing: boolean;
   onGoogleSignIn: () => void;
-  onGoogleSignOut: () => void;
   onSync: () => void;
   onSwitchSheet: () => void;
   onOpenSheetSetup: () => void;
-  onCrmLogout: () => void;
+  onSignOut: () => void;
 }
 
 export function SheetSettingsView({
-  crmUsername,
-  envOverride,
-  onChangeCredentials,
+  userDisplayName,
+  userEmail,
+  authProviderLabel,
   bridgeConfig,
   bridgeBusy,
   onSaveBridge,
   onDisconnectBridge,
   sheetConnection,
-  googleEmail,
   isGoogleSignedIn,
+  hasSheetsAccessToken,
   isGoogleSigningIn,
   leadsCount,
   auditsCount,
   syncing,
   onGoogleSignIn,
-  onGoogleSignOut,
   onSync,
   onSwitchSheet,
   onOpenSheetSetup,
-  onCrmLogout,
+  onSignOut,
 }: SheetSettingsViewProps) {
-  // Change Credentials form
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newUsername, setNewUsername] = useState(crmUsername);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [credBusy, setCredBusy] = useState(false);
-  const [credMsg, setCredMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-
   // Apps Script Bridge form
   const [bridgeUrl, setBridgeUrl] = useState(bridgeConfig.webAppUrl || '');
   const [bridgeSecret, setBridgeSecret] = useState('');
@@ -89,51 +78,24 @@ export function SheetSettingsView({
   const [copiedScript, setCopiedScript] = useState(false);
   const [showScript, setShowScript] = useState(false);
 
+  // Sync URL input when bridge config loads after mount
+  useEffect(() => {
+    if (bridgeConfig.webAppUrl && !bridgeUrl) {
+      setBridgeUrl(bridgeConfig.webAppUrl);
+    }
+  }, [bridgeConfig.webAppUrl, bridgeUrl]);
+
   // Logo uploader
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [hasCustomLogo, setHasCustomLogo] = useState(() => Boolean(loadCustomLogoUrl()));
   const [logoMessage, setLogoMessage] = useState<string | null>(null);
 
+  const effectiveSpreadsheetId = sheetConnection?.spreadsheetId || DEFAULT_SPREADSHEET_ID;
   const scriptSnippet = useMemo(
-    () => buildAppsScriptSnippet(sheetConnection?.spreadsheetId || ''),
-    [sheetConnection?.spreadsheetId]
+    () => buildAppsScriptSnippet(effectiveSpreadsheetId),
+    [effectiveSpreadsheetId]
   );
 
-  const handleCredSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setCredMsg(null);
-    if (!currentPassword) {
-      setCredMsg({ kind: 'err', text: 'Enter your current password.' });
-      return;
-    }
-    if (newUsername.trim().length < 3) {
-      setCredMsg({ kind: 'err', text: 'Username must be at least 3 characters.' });
-      return;
-    }
-    if (newPassword.length < 6) {
-      setCredMsg({ kind: 'err', text: 'New password must be at least 6 characters.' });
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setCredMsg({ kind: 'err', text: 'New passwords do not match.' });
-      return;
-    }
-    setCredBusy(true);
-    try {
-      await onChangeCredentials(currentPassword, newUsername.trim(), newPassword);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setCredMsg({ kind: 'ok', text: 'Login credentials updated securely.' });
-    } catch (err) {
-      setCredMsg({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Failed to update credentials.',
-      });
-    } finally {
-      setCredBusy(false);
-    }
-  };
 
   const handleBridgeSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -191,124 +153,35 @@ export function SheetSettingsView({
 
   return (
     <div className="max-w-3xl space-y-5">
-      {/* 1. Login Credentials & Security */}
+      {/* 1. Signed-in Account & Session Security */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#082447] text-[#E6B15C]">
-              <KeyRound className="h-5 w-5" />
+              <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Login Credentials &amp; Security
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Signed in as <strong className="text-slate-800">{crmUsername}</strong> • Passwords
-                are hashed on the server and never stored in plain text.
+              <h2 className="text-base font-semibold text-slate-900">Account &amp; Security</h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Signed in as <strong className="text-slate-900">{userDisplayName}</strong>
+                {userEmail && userEmail !== userDisplayName ? ` (${userEmail})` : ''} •{' '}
+                {authProviderLabel}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Your session persists securely across browser reloads and app restarts via Firebase
+                Authentication.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={onCrmLogout}
+            onClick={onSignOut}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 text-xs font-medium text-rose-700 whitespace-nowrap hover:bg-rose-50"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Lock / Sign Out
+            Sign Out
           </button>
         </div>
-
-        {envOverride ? (
-          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              Your login username and password are currently managed via server secrets (
-              <code>CRM_ADMIN_USERNAME</code> / <code>CRM_ADMIN_PASSWORD</code>). Update them in
-              Settings → Secrets to change credentials.
-            </span>
-          </div>
-        ) : (
-          <form onSubmit={handleCredSubmit} className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div>
-              <label htmlFor="cred-new-user" className="mb-1 block text-xs font-medium text-slate-700">
-                Username
-              </label>
-              <input
-                id="cred-new-user"
-                type="text"
-                value={newUsername}
-                onChange={(e) => setNewUsername(e.target.value)}
-                className="h-9 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-[#082447] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label htmlFor="cred-current-pass" className="mb-1 block text-xs font-medium text-slate-700">
-                Current Password
-              </label>
-              <input
-                id="cred-current-pass"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter current password"
-                className="h-9 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-[#082447] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label htmlFor="cred-new-pass" className="mb-1 block text-xs font-medium text-slate-700">
-                New Password
-              </label>
-              <input
-                id="cred-new-pass"
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="h-9 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-[#082447] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label htmlFor="cred-confirm-pass" className="mb-1 block text-xs font-medium text-slate-700">
-                Confirm New Password
-              </label>
-              <input
-                id="cred-confirm-pass"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                className="h-9 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-[#082447] focus:outline-none"
-              />
-            </div>
-
-            {credMsg && (
-              <div
-                role="alert"
-                className={`rounded-lg border px-3.5 py-2 text-xs sm:col-span-2 ${
-                  credMsg.kind === 'ok'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-rose-200 bg-rose-50 text-rose-800'
-                }`}
-              >
-                {credMsg.text}
-              </div>
-            )}
-
-            <div className="sm:col-span-2">
-              <button
-                type="submit"
-                disabled={credBusy}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#082447] px-4 text-xs font-semibold text-white hover:bg-[#0D3260] disabled:opacity-60"
-              >
-                {credBusy && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                Update Login Credentials
-              </button>
-            </div>
-          </form>
-        )}
       </section>
 
       {/* 2. Two-Way Google Sheets Sync — Option A: Apps Script Bridge */}
@@ -352,7 +225,8 @@ export function SheetSettingsView({
           </div>
           <div>
             <label htmlFor="bridge-secret" className="mb-1 block text-xs font-medium text-slate-700">
-              Optional Bridge Secret Key {bridgeConfig.hasSecret ? '(already set — leave blank to keep)' : ''}
+              Optional Bridge Secret Key (<code>BRIDGE_KEY</code>){' '}
+              {bridgeConfig.hasSecret ? '(active in session — leave blank to keep)' : ''}
             </label>
             <input
               id="bridge-secret"
@@ -362,6 +236,13 @@ export function SheetSettingsView({
               placeholder="Matches BRIDGE_KEY inside Apps Script (optional)"
               className="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs focus:border-[#082447] focus:outline-none"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Default Sheet ID in script:{' '}
+              <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">
+                {effectiveSpreadsheetId}
+              </code>
+              . Optional key is kept in memory only (never written to browser storage).
+            </p>
           </div>
 
           {bridgeMsg && (
@@ -462,8 +343,10 @@ export function SheetSettingsView({
                 Direct Google OAuth Connection (Optional)
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
-                {isGoogleSignedIn && googleEmail
-                  ? `Google account connected: ${googleEmail}`
+                {isGoogleSignedIn && hasSheetsAccessToken && userEmail
+                  ? `Google Sheets OAuth active: ${userEmail}`
+                  : isGoogleSignedIn
+                  ? 'Re-authorize with Google to refresh the Sheets OAuth token for Direct mode (not required when using Apps Script Bridge).'
                   : 'Use your Google account directly to auto-create formatted Leads & AuditLog tabs.'}
               </p>
               {sheetConnection && (
@@ -475,10 +358,11 @@ export function SheetSettingsView({
             </div>
           </div>
 
-          {!isGoogleSignedIn ? (
+          {!isGoogleSignedIn || !hasSheetsAccessToken ? (
             <GoogleSignInButton
               onClick={onGoogleSignIn}
               isSigningIn={isGoogleSigningIn}
+              label={isGoogleSignedIn ? 'Authorize Google Sheets' : 'Sign in with Google'}
               compact
             />
           ) : (
@@ -500,13 +384,6 @@ export function SheetSettingsView({
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 {sheetConnection ? 'Switch Sheet' : 'Connect / Create Sheet'}
-              </button>
-              <button
-                type="button"
-                onClick={onGoogleSignOut}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50"
-              >
-                Disconnect Google
               </button>
             </div>
           )}

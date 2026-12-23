@@ -12,6 +12,7 @@ import { DoorType, LiftType, SheetConnection, TektonLead } from '../types';
 import {
   buildAppsScriptSnippet,
   CAPACITY_OPTIONS,
+  DEFAULT_SPREADSHEET_ID,
   DOOR_TYPES,
   FLOOR_OPTIONS,
   formatInr,
@@ -153,7 +154,7 @@ export function AiIntakeView({
   const [copiedScript, setCopiedScript] = useState(false);
   const [copiedPayload, setCopiedPayload] = useState(false);
 
-  const spreadsheetId = sheetConnection?.spreadsheetId || 'YOUR_SPREADSHEET_ID';
+  const spreadsheetId = sheetConnection?.spreadsheetId || DEFAULT_SPREADSHEET_ID;
   const scriptText = useMemo(
     () => buildAppsScriptSnippet(spreadsheetId),
     [spreadsheetId]
