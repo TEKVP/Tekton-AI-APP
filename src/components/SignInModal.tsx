@@ -1,5 +1,7 @@
 import { X } from 'lucide-react';
-import { useEffect } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { emailSignIn } from '../firebase'; // adjust path if your firebase.ts is elsewhere
 import { GoogleSignInButton } from './GoogleSignInButton';
 import TektonLogo from './TektonLogo';
 
@@ -20,16 +22,41 @@ export function SignInModal({
   onSignIn,
   onClose,
 }: SignInModalProps) {
+  const isNative = Capacitor.isNativePlatform();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [isEmailLoading, setIsEmailLoading] = useState(false);
+
+  const busy = isSigningIn || isEmailLoading;
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSigningIn) onClose();
+      if (e.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, isSigningIn, onClose]);
+  }, [open, busy, onClose]);
 
   if (!open) return null;
+
+  const handleEmailSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    setIsEmailLoading(true);
+    try {
+      await emailSignIn(email, password);
+      onClose();
+    } catch (err: any) {
+      setLocalError(err?.message || 'Sign-in failed. Check your email and password.');
+    } finally {
+      setIsEmailLoading(false);
+    }
+  };
+
+  const displayError = localError || notice;
 
   return (
     <div
@@ -44,7 +71,7 @@ export function SignInModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={isSigningIn}
+            disabled={busy}
             aria-label="Close sign-in dialog"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
           >
@@ -58,32 +85,95 @@ export function SignInModal({
               id="signin-modal-title"
               className="text-lg font-semibold text-slate-900"
             >
-              Sign in to sync Google Sheets
+              Sign in to Tekton Leads
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               {reason ||
-                'Connect your Google account to save new leads, view live statuses, and record every change in your Tekton Elevators Google Sheet.'}
+                'Sign in with your Tekton Elevators account to save new leads, view live statuses, and sync updates.'}
             </p>
           </div>
 
-          {notice && (
+          {displayError && (
             <div
               role="alert"
               className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
             >
-              {notice}
+              {displayError}
             </div>
           )}
 
-          <GoogleSignInButton
-            onClick={onSignIn}
-            isSigningIn={isSigningIn}
-            fullWidth
-          />
+          <form onSubmit={handleEmailSubmit} className="space-y-3">
+            <div>
+              <label
+                htmlFor="signin-email"
+                className="mb-1 block text-xs font-medium text-slate-700"
+              >
+                Email
+              </label>
+              <input
+                id="signin-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                placeholder="you@tektonelevators.com"
+                disabled={busy}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#081B36] focus:ring-2 focus:ring-[#081B36]/15 disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="signin-password"
+                className="mb-1 block text-xs font-medium text-slate-700"
+              >
+                Password
+              </label>
+              <input
+                id="signin-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                disabled={busy}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#081B36] focus:ring-2 focus:ring-[#081B36]/15 disabled:opacity-60"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-lg bg-[#081B36] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0d284f] disabled:opacity-60"
+            >
+              {isEmailLoading ? 'Signing in...' : 'Sign In'}
+            </button>
+          </form>
+
+          {!isNative && (
+            <>
+              <div className="flex items-center gap-3 py-1">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                  or
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <GoogleSignInButton
+                onClick={onSignIn}
+                isSigningIn={busy}
+                fullWidth
+              />
+            </>
+          )}
 
           <p className="text-center text-[11px] text-slate-500">
-            Uses Google Sheets permission only. Your access token stays in memory
-            for this session and is never saved to browser storage.
+            {isNative
+              ? 'Secured by Firebase Email/Password authentication.'
+              : 'Uses Google Sheets permission only for browser sign-in. Your access token stays in memory for this session.'}
           </p>
         </div>
       </div>
