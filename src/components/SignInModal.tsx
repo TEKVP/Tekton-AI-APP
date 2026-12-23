@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { emailSignIn } from '../services/firebase'; // adjust path if your firebase.ts is elsewhere
+import { emailSignIn } from '../services/auth'; // adjust path if your firebase.ts is elsewhere
 import { GoogleSignInButton } from './GoogleSignInButton';
 import TektonLogo from './TektonLogo';
 
