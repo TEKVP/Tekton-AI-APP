@@ -122,7 +122,8 @@ export default function App() {
   );
 
   const toastTimerRef = useRef<number | null>(null);
-  const isSignedIn = Boolean(user && getAccessToken());
+  const isNative = Boolean((window as any)?.Capacitor?.isNativePlatform?.());
+  const isSignedIn = isNative ? Boolean(user) : Boolean(user && getAccessToken());
 
   const showToast = useCallback((kind: 'ok' | 'err', text: string) => {
     setToast({ kind, text });
@@ -228,6 +229,10 @@ export default function App() {
   }, [user, sheetConnection?.spreadsheetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLogin = async () => {
+    if (isNative) {
+      openSignIn();
+      return;
+    }
     setIsSigningIn(true);
     setAuthNotice(null);
     try {
